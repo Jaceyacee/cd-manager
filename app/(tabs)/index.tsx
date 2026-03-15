@@ -1,98 +1,264 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, { useEffect, useState } from "react";
+import { Button, FlatList, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+export default function HomeScreen(){
 
-export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+const [title,setTitle] = useState("");
+const [artist,setArtist] = useState("");
+const [copies,setCopies] = useState("");
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
-  );
+const [cds,setCds] = useState<any[]>([]);
+const [borrowed,setBorrowed] = useState<any[]>([]);
+
+
+// ADD CD
+const addCD = () =>{
+
+if(!title || !artist || !copies){
+alert("Please fill all fields");
+return;
 }
 
+const newCD = {
+id: Date.now().toString(),
+title,
+artist,
+copies: parseInt(copies)
+};
+
+setCds([...cds,newCD]);
+
+setTitle("");
+setArtist("");
+setCopies("");
+
+};
+
+
+// BORROW CD
+const borrowCD = (id:any)=>{
+
+const updated = cds.map(cd=>{
+
+if(cd.id === id){
+
+if(cd.copies <= 0){
+alert("CD not available");
+return cd;
+}
+
+const borrowDate = new Date();
+const dueDate = new Date();
+
+dueDate.setDate(borrowDate.getDate()+7);
+
+setBorrowed([...borrowed,{
+...cd,
+borrowDate: borrowDate.toDateString(),
+dueDate: dueDate.toDateString()
+}]);
+
+return {...cd,copies: cd.copies-1};
+}
+
+return cd;
+
+});
+
+setCds(updated);
+
+};
+
+
+// RETURN CD
+const returnCD = (item:any)=>{
+
+const today = new Date();
+const due = new Date(item.dueDate);
+
+let penalty = 0;
+
+if(today > due){
+
+const diff = Math.floor((today.getTime() - due.getTime()) / (1000 * 60 * 60 * 24));
+
+penalty = diff * 2;
+
+alert("Penalty: PHP "+penalty);
+
+}
+
+const newBorrowed = borrowed.filter(cd => cd !== item);
+
+setBorrowed(newBorrowed);
+
+const updated = cds.map((cd:any)=>{
+
+if(cd.id === item.id){
+return {...cd,copies: cd.copies+1};
+}
+
+return cd;
+
+});
+
+setCds(updated);
+
+};
+
+
+// SAVE DATA
+useEffect(()=>{
+
+const saveData = async ()=>{
+
+await AsyncStorage.setItem("cds",JSON.stringify(cds));
+await AsyncStorage.setItem("borrowed",JSON.stringify(borrowed));
+
+};
+
+saveData();
+
+},[cds,borrowed]);
+
+
+// LOAD DATA
+useEffect(()=>{
+
+const loadData = async ()=>{
+
+const savedCds = await AsyncStorage.getItem("cds");
+const savedBorrowed = await AsyncStorage.getItem("borrowed");
+
+if(savedCds) setCds(JSON.parse(savedCds));
+if(savedBorrowed) setBorrowed(JSON.parse(savedBorrowed));
+
+};
+
+loadData();
+
+},[]);
+
+
+return(
+
+<View style={styles.container}>
+
+<Text style={styles.title}>CD Manager</Text>
+
+
+<TextInput
+placeholder="CD Title"
+value={title}
+onChangeText={setTitle}
+style={styles.input}
+/>
+
+
+<TextInput
+placeholder="Artist"
+value={artist}
+onChangeText={setArtist}
+style={styles.input}
+/>
+
+
+<TextInput
+placeholder="Copies"
+value={copies}
+onChangeText={setCopies}
+keyboardType="numeric"
+style={styles.input}
+/>
+
+
+<Button title="Add CD" onPress={addCD}/>
+
+
+<Text style={styles.subtitle}>Available CDs</Text>
+
+<FlatList
+data={cds}
+keyExtractor={(item)=>item.id}
+renderItem={({item})=>(
+<View style={styles.card}>
+
+<Text style={{color:"#000"}}>{item.title} - {item.artist}</Text>
+
+<Text style={{color:"#000"}}>Copies: {item.copies}</Text>
+
+<Button title="Borrow" onPress={()=>borrowCD(item.id)}/>
+
+</View>
+)}
+/>
+
+
+<Text style={styles.subtitle}>Borrowed CDs</Text>
+
+<FlatList
+data={borrowed}
+keyExtractor={(item,index)=>index.toString()}
+renderItem={({item})=>(
+
+<View style={styles.card}>
+
+<Text>{item.title}</Text>
+
+<Text>Borrowed: {item.borrowDate}</Text>
+
+<Text>Due: {item.dueDate}</Text>
+
+<Button title="Return" onPress={()=>returnCD(item)}/>
+
+</View>
+
+)}
+/>
+
+
+</View>
+
+);
+
+}
+
+
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+
+container:{
+flex:1,
+padding:20,
+marginTop:40,
+backgroundColor:"#ffffff"
+},
+
+title:{
+fontSize:26,
+fontWeight:"bold",
+marginBottom:10,
+color:"#000"
+},
+
+
+subtitle:{
+marginTop:20,
+fontSize:18,
+fontWeight:"bold",
+color:"#000"
+},
+
+input:{
+borderWidth:1,
+padding:8,
+marginTop:5
+},
+
+card:{
+borderWidth:1,
+padding:10,
+marginTop:10
+}
+
 });
